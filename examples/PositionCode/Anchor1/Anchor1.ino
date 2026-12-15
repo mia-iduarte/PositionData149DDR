@@ -12,10 +12,17 @@
  * This is an example master anchor in a RTLS using two way ranging ISO/IEC 24730-62_2013 messages
  */
 
+//For communication between dws1000 position 
 #include <DW1000Ng.hpp>
 #include <DW1000NgUtils.hpp>
 #include <DW1000NgRanging.hpp>
 #include <DW1000NgRTLS.hpp>
+
+//For wifi connection between the esp32 for sending the position to the msp432
+#include <WiFi.h>
+#include <esp_now.h> 
+
+
 
 typedef struct Position {
     double x;
@@ -33,6 +40,23 @@ const uint8_t PIN_SS = 21; // spi select pin
 // Extended Unique Identifier register. 64-bit device identifier. Register file: 0x01
 const char EUI[] = "AA:BB:CC:DD:EE:FF:00:01";
 
+//EUI's for tag1 and tag2, 
+//This is used to check which tag is sending the blink frame
+const byte tag1_eui[8] = {0x05, 0x00, 0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
+const byte tag2_eui[8] = {0x06, 0x00, 0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA};
+int active_tag = 0; 
+
+struct LatestPositions {
+  String tag;
+  float x;
+  float y; 
+}; 
+
+LatestPositions latestPositions[] = {
+  {"tag1", 0.0, 0.0},
+  {"tag2", 0.0, 0.0}
+}; 
+
 Position position_self = {0.4318, 0}; 
 Position position_B = {0, 0.9144 };
 Position position_C = {0.8509, 0.9144}; 
@@ -44,7 +68,8 @@ double range_C;
 boolean received_B = false;
 
 byte target_eui[8];
-byte tag_shortAddress[] = {0x05, 0x00};
+byte tag1_shortAddress[] = {0x05, 0x00};
+byte tag2_shortAddress[] = {0x06, 0x00};
 
 byte anchor_b[] = {0x02, 0x00};
 uint16_t next_anchor = 2;
@@ -137,11 +162,25 @@ void loop() {
 
 
         if(recv_data[0] == BLINK) {
-            DW1000NgRTLS::transmitRangingInitiation(&recv_data[2], tag_shortAddress);
+            //check which tag is sending the blink/ requesting their position 
+            if (memcmp(&recv_data[2], tag1_eui, 8) == 0 and active_tag == 0) {
+                active_tag = 1; 
+                DW1000NgRTLS::transmitRangingInitiation(&recv_data[2], tag1_shortAddress);
+            } else if (memcmp(&recv_data[2], tag2_eui, 8) == 0 and active_tag == 0) {
+                active_tag = 2;
+                DW1000NgRTLS::transmitRangingInitiation(&recv_data[2], tag2_shortAddress);
+            } else  { 
+
+                return; 
+            }
+            
             DW1000NgRTLS::waitForTransmission();
 
             RangeAcceptResult result = DW1000NgRTLS::anchorRangeAccept(NextActivity::RANGING_CONFIRM, next_anchor);
-            if(!result.success) return;
+            if(!result.success){
+                active_tag = 0; // Reset active tag on failure 
+                return;
+            } 
             range_self = result.range;
 
             String rangeString = "Range: "; rangeString += range_self; rangeString += " m";
@@ -160,11 +199,27 @@ void loop() {
                 range_C = range;
                 double x,y;
                 calculatePosition(x,y);
-                String positioning = "Found position - x: ";
+                String positioning = ""; 
+                if (active_tag ==1) {
+                    positioning += "Found position for tag1 - x: ";
+                } else if (active_tag == 2){
+                    positioning += "Found position for tag2 - x: ";
+                }
+               
                 positioning += x; positioning +=" y: ";
                 positioning += y;
                 Serial.println(positioning);
                 received_B = false;
+
+                if (active_tag == 1) {
+                    latestPositions[0].x = x;
+                    latestPositions[0].y = y;
+                } else if (active_tag == 2) {
+                    latestPositions[1].x = x;
+                    latestPositions[1].y = y;
+                }
+                active_tag = 0; // reset active tag after processing position
+
             } else {
                 received_B = false;
             }
