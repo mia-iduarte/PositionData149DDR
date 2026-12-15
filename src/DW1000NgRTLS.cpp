@@ -139,17 +139,21 @@ namespace DW1000NgRTLS {
 
     boolean receiveFrame() {
         DW1000Ng::startReceive();
-        while(!DW1000Ng::isReceiveDone()) {
-            if(DW1000Ng::isReceiveTimeout() ) {
+        while(true) {
+            if(DW1000Ng::isReceiveFailed()) {
+                DW1000Ng::clearReceiveFailedStatus();
+                DW1000Ng::startReceive();
+            } else if(DW1000Ng::isReceiveTimeout()) {
                 DW1000Ng::clearReceiveTimeoutStatus();
                 return false;
+            } else if(DW1000Ng::isReceiveDone()) {
+                DW1000Ng::clearReceiveStatus();
+                return true;
             }
             #if defined(ESP8266)
             yield();
             #endif
         }
-        DW1000Ng::clearReceiveStatus();
-        return true;
     }
 
     static boolean waitForNextRangingStep() {

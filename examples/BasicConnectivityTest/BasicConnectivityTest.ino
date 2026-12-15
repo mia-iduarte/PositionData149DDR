@@ -51,13 +51,13 @@
 
 // connection pins
 #if defined(ESP8266)
-const uint8_t PIN_RST = 5; // reset pin
-const uint8_t PIN_IRQ = 4; // irq pin
-const uint8_t PIN_SS = 15; // spi select pin
+const uint8_t PIN_RST = 27; // reset pin
+const uint8_t PIN_IRQ = 34; // irq pin
+const uint8_t PIN_SS = 21; // spi select pin
 #else
-const uint8_t PIN_RST = 9; // reset pin
-const uint8_t PIN_IRQ = 2; // irq pin
-const uint8_t PIN_SS = SS; // spi select pin
+const uint8_t PIN_RST = 27; // reset pin
+const uint8_t PIN_IRQ = 34; // irq pin
+const uint8_t PIN_SS = 21; // spi select pin
 #endif
 
 
@@ -67,7 +67,13 @@ void setup() {
   // initialize the driver
   DW1000Ng::initialize(PIN_SS, PIN_IRQ, PIN_RST);
   Serial.println(F("DW1000Ng initialized ..."));
+  
   // general configuration
+
+//we can set the deviceaddress and networkid to any 16bit value we want 
+//network id same for all devices talking in the same network(all anchors
+//and tags) but different device addresses for each device 
+
   DW1000Ng::setDeviceAddress(5);
   DW1000Ng::setNetworkId(10);
   Serial.println(F("Committed configuration ..."));
