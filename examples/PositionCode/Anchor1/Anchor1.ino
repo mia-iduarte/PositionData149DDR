@@ -57,15 +57,18 @@ LatestPositions latestPositions[] = {
   {"tag2", 0.0, 0.0}
 }; 
 
-Position position_self = {0.4318, 0}; 
-Position position_B = {0, 0.9144 };
-Position position_C = {0.8509, 0.9144}; 
+Position position_self = {0, 0}; 
+Position position_B = {0, 0.8128 };
+Position position_C = {1.0668, 0.4318}; 
 
 double range_self;
 double range_B;
 double range_C;
 
 boolean received_B = false;
+boolean received_C = false; 
+uint32_t active_session_started_ms = 0; 
+const uint32_t ACTIVE_SESSION_TIMEOUT_MS = 2000; // 2 seconds timeout for active session
 
 byte target_eui[8];
 byte tag1_shortAddress[] = {0x05, 0x00};
@@ -155,19 +158,36 @@ void calculatePosition(double &x, double &y) {
 }
 
 void loop() {
+
+    if (active_tag !=0 && static_cast<uint32_t>(millis() - active_session_started_ms) > ACTIVE_SESSION_TIMEOUT_MS) {
+        Serial.println("Active session timed out. Resetting active tag.");
+        active_tag = 0;
+        received_B = false;
+        received_C = false;
+        active_session_started_ms = 0;
+    }
+
     if(DW1000NgRTLS::receiveFrame()){
         size_t recv_len = DW1000Ng::getReceivedDataLength();
+        if (recv_len == 0) return; 
         byte recv_data[recv_len];
         DW1000Ng::getReceivedData(recv_data, recv_len);
 
 
         if(recv_data[0] == BLINK) {
+            if (recv_len < 10) return; 
             //check which tag is sending the blink/ requesting their position 
             if (memcmp(&recv_data[2], tag1_eui, 8) == 0 and active_tag == 0) {
                 active_tag = 1; 
+                received_B = false; 
+                received_C = false; 
+                active_session_started_ms = millis();
                 DW1000NgRTLS::transmitRangingInitiation(&recv_data[2], tag1_shortAddress);
             } else if (memcmp(&recv_data[2], tag2_eui, 8) == 0 and active_tag == 0) {
                 active_tag = 2;
+                received_B = false; 
+                received_C = false; 
+                active_session_started_ms = millis();
                 DW1000NgRTLS::transmitRangingInitiation(&recv_data[2], tag2_shortAddress);
             } else  { 
 
@@ -179,6 +199,9 @@ void loop() {
             RangeAcceptResult result = DW1000NgRTLS::anchorRangeAccept(NextActivity::RANGING_CONFIRM, next_anchor);
             if(!result.success){
                 active_tag = 0; // Reset active tag on failure 
+                received_B = false; 
+                received_C = false; 
+                active_session_started_ms = 0; 
                 return;
             } 
             range_self = result.range;
@@ -187,16 +210,28 @@ void loop() {
             rangeString += "\t RX power: "; rangeString += DW1000Ng::getReceivePower(); rangeString += " dBm";
             Serial.println(rangeString);
 
-        } else if(recv_data[9] == 0x60) {
+        } else if(recv_len >= 12 && recv_data[9] == 0x60) {
             double range = static_cast<double>(DW1000NgUtils::bytesAsValue(&recv_data[10],2) / 1000.0);
             String rangeReportString = "Range from: "; rangeReportString += recv_data[7];
             rangeReportString += " = "; rangeReportString += range;
             Serial.println(rangeReportString);
-            if(received_B == false && recv_data[7] == anchor_b[0] && recv_data[8] == anchor_b[1]) {
+
+
+            if (active_tag ==0 ) return; 
+            if(recv_data[7] == anchor_b[0] && recv_data[8] == anchor_b[1]) {
                 range_B = range;
                 received_B = true;
-            } else if(received_B == true && recv_data[7] == anchor_c[0] && recv_data[8] == anchor_c[1]){
+            } else if(recv_data[7] == anchor_c[0] && recv_data[8] == anchor_c[1]){
                 range_C = range;
+                received_C = true; 
+            } else {
+                return; 
+            }
+
+
+
+
+            if (received_B && received_C) { 
                 double x,y;
                 calculatePosition(x,y);
                 String positioning = ""; 
@@ -210,7 +245,7 @@ void loop() {
                 positioning += y;
                 Serial.println(positioning);
                 received_B = false;
-
+                received_C = false;
                 if (active_tag == 1) {
                     latestPositions[0].x = x;
                     latestPositions[0].y = y;
@@ -219,9 +254,8 @@ void loop() {
                     latestPositions[1].y = y;
                 }
                 active_tag = 0; // reset active tag after processing position
+                active_session_started_ms = 0; 
 
-            } else {
-                received_B = false;
             }
         }
     }
