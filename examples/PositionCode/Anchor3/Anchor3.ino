@@ -30,7 +30,7 @@ const char EUI[] = "AA:BB:CC:DD:EE:FF:00:03";
 
 byte main_anchor_address[] = {0x01, 0x00};
 
-uint16_t blink_rate = 200;
+uint16_t blink_rate = 50;
 
 double range_self;
 
@@ -111,7 +111,7 @@ void transmitRangeReport() {
 void loop() {
      RangeAcceptResult result = DW1000NgRTLS::anchorRangeAccept(NextActivity::ACTIVITY_FINISHED, blink_rate);
      if(result.success) {
-        delay(4); // Tweak based on your hardware
+        delay(3); // Tweak based on your hardware
         range_self = result.range;
         transmitRangeReport();
 

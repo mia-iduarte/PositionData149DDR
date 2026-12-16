@@ -68,7 +68,7 @@ double range_C;
 boolean received_B = false;
 boolean received_C = false; 
 uint32_t active_session_started_ms = 0; 
-const uint32_t ACTIVE_SESSION_TIMEOUT_MS = 2000; // 2 seconds timeout for active session
+const uint32_t ACTIVE_SESSION_TIMEOUT_MS = 40; // 0.04 seconds timeout for active session
 
 byte target_eui[8];
 byte tag1_shortAddress[] = {0x05, 0x00};
@@ -105,7 +105,9 @@ frame_filtering_configuration_t ANCHOR_FRAME_FILTER_CONFIG = {
 
 void setup() {
     // DEBUG monitoring
+    Serial.setTxBufferSize(1024); // Increase the TX buffer size for Serial
     Serial.begin(115200);
+    
     Serial.println(F("### DW1000Ng-arduino-ranging-anchorMain ###"));
     // initialize the driver
     #if defined(ESP8266)
@@ -158,6 +160,7 @@ void calculatePosition(double &x, double &y) {
 }
 
 void loop() {
+
 
     if (active_tag !=0 && static_cast<uint32_t>(millis() - active_session_started_ms) > ACTIVE_SESSION_TIMEOUT_MS) {
         Serial.println("Active session timed out. Resetting active tag.");

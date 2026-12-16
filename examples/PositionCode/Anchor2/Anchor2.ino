@@ -107,12 +107,13 @@ void transmitRangeReport() {
     DW1000NgUtils::writeValueToBytes(&rangingReport[10], static_cast<uint16_t>((range_self*1000)), 2);
     DW1000Ng::setTransmitData(rangingReport, sizeof(rangingReport));
     DW1000Ng::startTransmit();
+    DW1000NgRTLS::waitForTransmission(); 
 }
  
 void loop() {     
         RangeAcceptResult result = DW1000NgRTLS::anchorRangeAccept(NextActivity::RANGING_CONFIRM, next_anchor);
         if(result.success) {
-            delay(2); // Tweak based on your hardware
+            delay(10); // Tweak based on your hardware
             range_self = result.range;
             transmitRangeReport();
 

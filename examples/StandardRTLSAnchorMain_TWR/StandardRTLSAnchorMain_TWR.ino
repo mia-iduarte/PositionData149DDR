@@ -24,10 +24,10 @@ typedef struct Position {
 
 // connection pins
 #if defined(ESP8266)
-const uint8_t PIN_SS = 15;
+const uint8_t PIN_SS = 21;
 #else
 const uint8_t PIN_RST = 27;
-const uint8_t PIN_SS = SS; // spi select pin
+const uint8_t PIN_SS = 21; // spi select pin
 #endif
 
 // Extended Unique Identifier register. 64-bit device identifier. Register file: 0x01
